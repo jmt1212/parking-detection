@@ -4,8 +4,7 @@ import '../api.dart';
 import '../common.dart';
 import '../theme.dart';
 import '../widgets/petra.dart';
-import 'building_list_page.dart';
-import 'detect_flow_page.dart';
+import 'occupancy_page.dart';
 
 /// Langkah 1: pengunjung memilih gedung parkir.
 class HomePage extends StatefulWidget {
@@ -26,6 +25,7 @@ class _HomePageState extends State<HomePage> {
   }
 
   Future<void> _load() async {
+    if (!mounted) return;
     setState(() => _error = null);
     try {
       final buildings = await api.buildings();
@@ -36,12 +36,7 @@ class _HomePageState extends State<HomePage> {
   }
 
   Future<void> _open(Building b) async {
-    await Navigator.push(context, MaterialPageRoute(builder: (_) => DetectFlowPage(building: b)));
-    _load();
-  }
-
-  Future<void> _manage() async {
-    await Navigator.push(context, MaterialPageRoute(builder: (_) => const BuildingListPage()));
+    await Navigator.push(context, MaterialPageRoute(builder: (_) => OccupancyPage(building: b)));
     _load();
   }
 
@@ -50,15 +45,13 @@ class _HomePageState extends State<HomePage> {
     final buildings = _buildings;
     return PetraShell(
       step: 1,
-      onManage: _manage,
+      showLogout: true,
       child: Column(
         children: [
           const SizedBox(height: 8),
-          const TagLabel('DETEKSI LOT PARKIR'),
-          const SizedBox(height: 18),
           const PageHeading(
-            title: 'Mau cek parkiran di mana?',
-            subtitle: 'Pilih gedung parkir, lalu unggah foto untuk membantu mendeteksi ketersediaan lot parkir.',
+            title: 'Ketersediaan parkir kampus',
+            subtitle: 'Pilih gedung untuk melihat posisi dan status setiap lot parkir.',
             center: true,
           ),
           const SizedBox(height: 32),
@@ -72,21 +65,19 @@ class _HomePageState extends State<HomePage> {
                 ? const Padding(
                     padding: EdgeInsets.all(32),
                     child: Text(
-                      'Belum ada gedung. Tambahkan gedung melalui menu Kelola.',
+                      'Belum ada gedung parkir yang terdaftar.',
                       style: TextStyle(color: Pk.muted),
                     ),
                   )
                 : _grid(buildings),
           ),
           const SizedBox(height: 28),
-          const Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              SizedBox(width: 6, height: 6, child: ColoredBox(color: Pk.ink)),
-              SizedBox(width: 8),
-              Text('Mendukung format JPG, PNG, dan WEBP', style: TextStyle(fontSize: 12, color: Pk.muted)),
-            ],
-          ),
+          if (buildings != null && _error == null)
+            OutlinedButton.icon(
+              onPressed: _load,
+              icon: const Icon(Icons.refresh, size: 16),
+              label: const Text('Perbarui ketersediaan'),
+            ),
         ],
       ),
     );
@@ -121,10 +112,7 @@ class _BuildingCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final details = [
-      if (building.location.isNotEmpty) building.location,
-      if (building.lotCount == 0) 'lot belum diatur',
-    ].join(' · ');
+    final details = building.location;
     return Material(
       color: Pk.page,
       child: InkWell(
@@ -145,6 +133,16 @@ class _BuildingCard extends StatelessWidget {
                       const SizedBox(height: 4),
                       Text(details, style: const TextStyle(fontSize: 12, color: Pk.muted)),
                     ],
+                    const SizedBox(height: 10),
+                    Text(
+                      building.occupancy == null
+                          ? 'Belum ada hasil deteksi'
+                          : '${building.occupancy!.empty} dari ${building.occupancy!.total} lot tersedia',
+                      style: TextStyle(
+                        fontSize: 13, fontWeight: FontWeight.w600,
+                        color: building.occupancy == null ? Pk.muted : Pk.ink,
+                      ),
+                    ),
                   ],
                 ),
               ),

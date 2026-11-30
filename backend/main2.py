@@ -4,19 +4,27 @@ Mendukung konfigurasi slot poligon 4 titik (pts) sekaligus kompatibel dengan bbo
 serta mendukung model YOLO 2 kelas (empty/occupied) maupun 1 kelas (car).
 """
 import json
+import os
 import threading
 import time
 import uuid
+from contextlib import asynccontextmanager
+from datetime import datetime
 from pathlib import Path
 from typing import Optional
 
 import cv2
 import numpy as np
-from fastapi import FastAPI, File, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, FastAPI, File, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, RedirectResponse
 from pydantic import BaseModel
 from ultralytics import YOLO
+
+if __package__:
+    from . import auth
+else:
+    import auth
 
 BASE_DIR = Path(__file__).resolve().parent
 REPO_DIR = BASE_DIR.parent
@@ -37,7 +45,16 @@ DEFAULT_BUILDINGS = {
 }
 ALLOWED_EXT = {".jpg", ".jpeg", ".png", ".bmp", ".webp"}
 
-app = FastAPI(title="Deteksi Lot Parkir")
+@asynccontextmanager
+async def lifespan(app):
+    auth.initialize()
+    yield
+
+
+app = FastAPI(title="Deteksi Lot Parkir", lifespan=lifespan)
+admin = APIRouter(dependencies=[Depends(auth.require_admin)])
+viewer = APIRouter(dependencies=[Depends(auth.current_role)])
+app.include_router(auth.router)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
@@ -201,10 +218,18 @@ def layout_photo(db, building):
     return chosen or (photos[0] if photos else None)
 
 
+def latest_occupancy(db, building_id):
+    photos = (p for p in reversed(db["photos"]) if p["building_id"] == building_id
+              and (p.get("last_result") or {}).get("slots"))
+    return max(photos, key=lambda p: datetime.fromisoformat(p["last_result"]["detected_at"]).timestamp(), default=None)
+
+
 def building_summary(db, building):
+    latest = latest_occupancy(db, building["id"])
     layout = layout_photo(db, building)
     return {
         **building,
+        "occupancy": latest["last_result"]["summary"] if latest else None,
         "layout_photo_id": layout["id"] if layout else None,
         "lot_count": len(layout["slots"]) if layout else 0,
         "photo_count": sum(1 for p in db["photos"] if p["building_id"] == building["id"]),
@@ -399,7 +424,7 @@ def run_detection(photo, slots_in, model_path, conf, overlap):
         "slots": slots,
         "cars": cars,
         "elapsed_ms": elapsed_ms,
-        "detected_at": now_iso(),
+        "detected_at": datetime.now().astimezone().isoformat(timespec="microseconds"),
     }
 
 
@@ -446,18 +471,23 @@ class DetectIn(BaseModel):
 # Endpoint
 # ---------------------------------------------------------------------------
 
+@app.get("/", include_in_schema=False)
+def open_web_app():
+    return RedirectResponse(os.environ.get("PETRAPARK_WEB_URL", "http://localhost:5600/"))
+
+
 @app.get("/api/health")
 def health():
     return {"status": "ok"}
 
 
-@app.get("/api/settings")
+@admin.get("/api/settings")
 def get_settings():
     with db_lock:
         return load_db()["settings"]
 
 
-@app.put("/api/settings")
+@admin.put("/api/settings")
 def update_settings(body: SettingsIn):
     with db_lock:
         db = load_db()
@@ -483,14 +513,14 @@ def update_settings(body: SettingsIn):
         return settings
 
 
-@app.get("/api/models")
+@admin.get("/api/models")
 def get_models(dir: Optional[str] = None):
     with db_lock:
         model_dir = dir or load_db()["settings"]["model_dir"]
     return {"dir": str(Path(model_dir).resolve()), "models": list_models(model_dir)}
 
 
-@app.get("/api/browse")
+@admin.get("/api/browse")
 def browse(path: Optional[str] = None):
     """Daftar subfolder dan file .pt, untuk memilih folder model dari UI."""
     with db_lock:
@@ -525,21 +555,30 @@ def browse(path: Optional[str] = None):
     }
 
 
-@app.get("/api/buildings")
+@viewer.get("/api/buildings")
 def get_buildings():
     with db_lock:
         db = load_db()
     return [building_summary(db, b) for b in db["buildings"]]
 
 
-@app.get("/api/buildings/{building_id}")
+@viewer.get("/api/buildings/{building_id}/occupancy")
+def get_occupancy(building_id: str):
+    with db_lock:
+        db = load_db()
+        building = find(db["buildings"], building_id, "Gedung")
+        photo = latest_occupancy(db, building_id)
+        return {"building": building_summary(db, building), "photo": photo_summary(photo) if photo else None}
+
+
+@admin.get("/api/buildings/{building_id}")
 def get_building(building_id: str):
     with db_lock:
         db = load_db()
     return building_summary(db, find(db["buildings"], building_id, "Gedung"))
 
 
-@app.get("/api/buildings/{building_id}/layout")
+@admin.get("/api/buildings/{building_id}/layout")
 def get_layout(building_id: str):
     with db_lock:
         db = load_db()
@@ -558,7 +597,7 @@ def clean_name(name, db, skip_id=None):
     return name
 
 
-@app.post("/api/buildings", status_code=201)
+@admin.post("/api/buildings", status_code=201)
 def add_building(body: BuildingIn):
     with db_lock:
         db = load_db()
@@ -574,7 +613,7 @@ def add_building(body: BuildingIn):
         return building_summary(db, building)
 
 
-@app.patch("/api/buildings/{building_id}")
+@admin.patch("/api/buildings/{building_id}")
 def update_building(building_id: str, body: BuildingPatch):
     with db_lock:
         db = load_db()
@@ -594,7 +633,7 @@ def update_building(building_id: str, body: BuildingPatch):
         return building_summary(db, building)
 
 
-@app.delete("/api/buildings/{building_id}", status_code=204)
+@admin.delete("/api/buildings/{building_id}", status_code=204)
 def delete_building(building_id: str):
     with db_lock:
         db = load_db()
@@ -606,7 +645,7 @@ def delete_building(building_id: str):
         save_db(db)
 
 
-@app.get("/api/buildings/{building_id}/photos")
+@admin.get("/api/buildings/{building_id}/photos")
 def get_photos(building_id: str):
     with db_lock:
         db = load_db()
@@ -614,7 +653,7 @@ def get_photos(building_id: str):
     return [photo_summary(p) for p in db["photos"] if p["building_id"] == building_id]
 
 
-@app.post("/api/buildings/{building_id}/photos", status_code=201)
+@admin.post("/api/buildings/{building_id}/photos", status_code=201)
 async def upload_photo(building_id: str, file: UploadFile = File(...)):
     data = await file.read()
     with db_lock:
@@ -626,22 +665,24 @@ async def upload_photo(building_id: str, file: UploadFile = File(...)):
     return photo_summary(photo)
 
 
-@app.get("/api/photos/{photo_id}")
+@admin.get("/api/photos/{photo_id}")
 def get_photo(photo_id: str):
     with db_lock:
         db = load_db()
     return photo_summary(find(db["photos"], photo_id, "Foto"))
 
 
-@app.get("/api/photos/{photo_id}/image")
-def get_photo_image(photo_id: str):
+@viewer.get("/api/photos/{photo_id}/image")
+def get_photo_image(photo_id: str, role: str = Depends(auth.current_role)):
     with db_lock:
         db = load_db()
     photo = find(db["photos"], photo_id, "Foto")
-    return FileResponse(PHOTO_DIR / photo["filename"])
+    if role != "admin" and photo != latest_occupancy(db, photo["building_id"]):
+        raise HTTPException(404, "Foto tidak ditemukan")
+    return FileResponse(PHOTO_DIR / photo["filename"], headers={"Cache-Control": "private, no-store"})
 
 
-@app.delete("/api/photos/{photo_id}", status_code=204)
+@admin.delete("/api/photos/{photo_id}", status_code=204)
 def delete_photo(photo_id: str):
     with db_lock:
         db = load_db()
@@ -651,7 +692,7 @@ def delete_photo(photo_id: str):
         save_db(db)
 
 
-@app.put("/api/photos/{photo_id}/slots")
+@admin.put("/api/photos/{photo_id}/slots")
 def save_slots(photo_id: str, body: SlotsIn):
     with db_lock:
         db = load_db()
@@ -670,7 +711,7 @@ def save_slots(photo_id: str, body: SlotsIn):
     return photo_summary(photo)
 
 
-@app.post("/api/photos/{photo_id}/detect")
+@admin.post("/api/photos/{photo_id}/detect")
 def detect(photo_id: str, body: DetectIn):
     with db_lock:
         db = load_db()
@@ -680,6 +721,7 @@ def detect(photo_id: str, body: DetectIn):
         if body.slots is not None:
             slots = normalize_slots([s.model_dump() for s in body.slots], photo["width"], photo["height"])
             photo["slots"] = slots
+            photo["last_result"] = None
             save_db(db)
             source = "manual"
         elif photo["slots"]:
@@ -710,10 +752,17 @@ def detect(photo_id: str, body: DetectIn):
     with db_lock:
         db = load_db()
         stored = next((p for p in db["photos"] if p["id"] == photo_id), None)
-        if stored is not None:
-            stored["last_result"] = result
-            save_db(db)
+        if stored is None:
+            raise HTTPException(404, "Foto tidak ditemukan")
+        if stored["slots"] != photo["slots"]:
+            raise HTTPException(409, "Konfigurasi lot berubah. Jalankan deteksi kembali.")
+        stored["last_result"] = result
+        save_db(db)
     return result
+
+
+app.include_router(viewer)
+app.include_router(admin)
 
 
 if __name__ == "__main__":

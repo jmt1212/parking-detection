@@ -547,6 +547,7 @@ class _SlotCanvasState extends State<SlotCanvas> {
                     else
                       Image.network(
                         widget.imageUrl,
+                        headers: api.authHeaders,
                         fit: BoxFit.fill,
                         loadingBuilder: (_, child, progress) =>
                             progress == null ? child : const Center(child: CircularProgressIndicator()),

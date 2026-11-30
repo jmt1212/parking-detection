@@ -6,11 +6,12 @@ import '../theme.dart';
 
 /// Kerangka halaman pengunjung: header PetraPark, isi di tengah, footer.
 class PetraShell extends StatelessWidget {
-  const PetraShell({super.key, required this.child, this.step, this.onManage});
+  const PetraShell({super.key, required this.child, this.step, this.showLogout = false, this.onBack});
 
   final Widget child;
   final int? step; // 1..3, ditampilkan sebagai stepper di atas isi
-  final VoidCallback? onManage;
+  final bool showLogout;
+  final VoidCallback? onBack;
 
   @override
   Widget build(BuildContext context) {
@@ -27,7 +28,7 @@ class PetraShell extends StatelessWidget {
                 children: [
                   Column(
                     children: [
-                      _Header(hPad: hPad, onManage: onManage),
+                      _Header(hPad: hPad, showLogout: showLogout, onBack: onBack),
                       Center(
                         child: ConstrainedBox(
                           constraints: const BoxConstraints(maxWidth: 1184),
@@ -60,9 +61,10 @@ class PetraShell extends StatelessWidget {
 }
 
 class _Header extends StatelessWidget {
-  const _Header({required this.hPad, this.onManage});
+  const _Header({required this.hPad, required this.showLogout, this.onBack});
   final double hPad;
-  final VoidCallback? onManage;
+  final bool showLogout;
+  final VoidCallback? onBack;
 
   @override
   Widget build(BuildContext context) {
@@ -76,6 +78,12 @@ class _Header extends StatelessWidget {
         constraints: const BoxConstraints(maxWidth: 1184 - 96),
         child: Row(
           children: [
+            if (onBack != null)
+              IconButton(
+                tooltip: 'Kembali ke daftar gedung',
+                icon: const Icon(Icons.arrow_back),
+                onPressed: onBack,
+              ),
             Container(
               width: 32,
               height: 32,
@@ -87,41 +95,36 @@ class _Header extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 10),
-            const Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('PetraPark', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15, height: 1.1)),
-                Text('SMART PARKING', style: TextStyle(color: Pk.muted, fontSize: 9, letterSpacing: 1.6)),
-              ],
+            const Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('PetraPark', maxLines: 1, overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15, height: 1.1)),
+                  Text('SMART PARKING', maxLines: 1, overflow: TextOverflow.ellipsis,
+                      style: TextStyle(color: Pk.muted, fontSize: 9, letterSpacing: 1.6)),
+                ],
+              ),
             ),
-            const SizedBox(width: 16),
-            Expanded(
-              child: ValueListenableBuilder<bool?>(
-                valueListenable: serverOnline,
-                builder: (context, online, _) => Row(
-                  mainAxisAlignment: MainAxisAlignment.end,
+            ValueListenableBuilder<bool?>(
+              valueListenable: serverOnline,
+              builder: (context, online, _) {
+                final label = online == false ? 'Sistem tidak terhubung' : 'Sistem aktif';
+                final indicator = Container(width: 7, height: 7, color: online == false ? Pk.error : Pk.ink);
+                if (MediaQuery.sizeOf(context).width < 480) {
+                  return Tooltip(message: label, child: indicator);
+                }
+                return Row(
+                  mainAxisSize: MainAxisSize.min,
                   children: [
-                    Container(width: 7, height: 7, color: online == false ? Pk.error : Pk.ink),
+                    indicator,
                     const SizedBox(width: 6),
-                    Flexible(
-                      child: Text(
-                        online == false ? 'Sistem tidak terhubung' : 'Sistem aktif',
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(fontSize: 12, color: online == false ? Pk.error : Pk.muted),
-                      ),
-                    ),
+                    Text(label, style: TextStyle(fontSize: 12, color: online == false ? Pk.error : Pk.muted)),
                   ],
-                ),
-              ),
+                );
+              },
             ),
-            if (onManage != null) ...[
-              const SizedBox(width: 12),
-              TextButton.icon(
-                onPressed: onManage,
-                icon: const Icon(Icons.tune, size: 16),
-                label: const Text('Kelola', style: TextStyle(fontSize: 12)),
-              ),
-            ],
+            if (showLogout) const LogoutButton(),
           ],
         ),
       ),
@@ -138,7 +141,7 @@ class _Footer extends StatelessWidget {
   Widget build(BuildContext context) {
     const style = TextStyle(fontSize: 11, color: Pk.muted);
     const left = Text('PetraPark · Deteksi ketersediaan parkir UK Petra', style: style);
-    const right = Text('Berdasarkan foto yang diunggah, bukan data langsung', style: style);
+    const right = Text('Ketersediaan berdasarkan foto terakhir yang dianalisis', style: style);
     return Container(
       decoration: const BoxDecoration(
         border: Border(top: BorderSide(color: Pk.line)),
@@ -158,13 +161,13 @@ class _Footer extends StatelessWidget {
   }
 }
 
-/// 1 Pilih gedung — 2 Unggah foto — 3 Hasil deteksi
+/// 1 Pilih gedung — 2 Lihat ketersediaan
 class StepIndicator extends StatelessWidget {
   const StepIndicator({super.key, required this.step, this.compact = false});
   final int step;
   final bool compact;
 
-  static const _labels = ['Pilih gedung', 'Unggah foto', 'Hasil deteksi'];
+  static const _labels = ['Pilih gedung', 'Lihat ketersediaan'];
 
   @override
   Widget build(BuildContext context) {
@@ -246,11 +249,10 @@ class BuildingTile extends StatelessWidget {
   }
 }
 
-/// Bar gedung terpilih dengan tautan "Ganti gedung".
+/// Nama dan lokasi gedung terpilih.
 class SelectedBuildingBar extends StatelessWidget {
-  const SelectedBuildingBar({super.key, required this.building, required this.onChange});
+  const SelectedBuildingBar({super.key, required this.building});
   final Building building;
-  final VoidCallback onChange;
 
   @override
   Widget build(BuildContext context) {
@@ -274,7 +276,6 @@ class SelectedBuildingBar extends StatelessWidget {
               ],
             ),
           ),
-          LinkText('Ganti gedung', onTap: onChange),
         ],
       ),
     );

@@ -28,6 +28,7 @@ class _BuildingPageState extends State<BuildingPage> {
   }
 
   Future<void> _load() async {
+    if (!mounted) return;
     setState(() => _error = null);
     try {
       final results = await Future.wait([api.photos(widget.building.id), api.building(widget.building.id)]);
@@ -105,7 +106,10 @@ class _BuildingPageState extends State<BuildingPage> {
     return Scaffold(
       appBar: AppBar(
         title: Text(_building.name),
-        actions: [IconButton(tooltip: 'Muat ulang', icon: const Icon(Icons.refresh), onPressed: _load)],
+        actions: [
+          IconButton(tooltip: 'Muat ulang', icon: const Icon(Icons.refresh), onPressed: _load),
+          LogoutButton(enabled: !_uploading),
+        ],
         bottom: _uploading
             ? const PreferredSize(preferredSize: Size.fromHeight(4), child: LinearProgressIndicator())
             : null,
@@ -192,6 +196,7 @@ class _PhotoCard extends StatelessWidget {
                 children: [
                   Image.network(
                     api.photoImageUrl(photo.id),
+                    headers: api.authHeaders,
                     fit: BoxFit.cover,
                     errorBuilder: (_, _, _) => const Center(child: Icon(Icons.broken_image_outlined)),
                   ),
@@ -247,11 +252,11 @@ class _LayoutNote extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final text = building.layoutPhotoId == null
-        ? 'Belum ada foto acuan. Buka satu foto, atur slot parkirnya, lalu jadikan foto acuan. '
-              'Posisi lot di foto acuan dipakai untuk semua foto yang diunggah pengunjung.'
-        : 'Foto acuan berisi ${building.lotCount} lot. Posisi lot ini dipakai untuk semua foto yang diunggah '
-              'pengunjung, jadi foto pengunjung sebaiknya diambil dari sudut kamera yang sama.';
+    final layout = building.layoutPhotoId == null
+        ? 'Belum ada foto acuan.'
+        : 'Foto acuan berisi ${building.lotCount} lot.';
+    final text = '$layout Buka foto, atur lot, lalu jalankan deteksi. '
+        'Pengunjung akan melihat hasil deteksi terakhir untuk gedung ini.';
     return Container(
       margin: const EdgeInsets.fromLTRB(16, 16, 16, 0),
       padding: const EdgeInsets.all(12),
