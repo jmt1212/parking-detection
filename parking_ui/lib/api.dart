@@ -377,19 +377,23 @@ class ApiClient {
     if (_token == null) return;
     try {
       final data = await _send(http.get(_uri('/api/auth/me'), headers: authHeaders));
-      role.value = data['role'];
+      if (data['role'] == 'admin') {
+        role.value = 'admin';
+      } else {
+        _clearSession();
+      }
     } on ApiException {
       _clearSession();
     }
   }
 
-  Future<void> authenticate(String username, String password, {required bool signup}) async {
-    final path = signup ? 'signup' : 'login';
+  Future<void> authenticate(String username, String password) async {
     final data = await _send(http.post(
-      _uri('/api/auth/$path'),
+      _uri('/api/auth/login'),
       headers: _json,
       body: jsonEncode({'username': username.trim(), 'password': password}),
     ));
+    if (data['role'] != 'admin') throw ApiException('Hanya admin yang dapat masuk.');
     _token = data['token'];
     storeToken(baseUrl, _token);
     role.value = data['role'];

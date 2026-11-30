@@ -6,11 +6,19 @@ import '../theme.dart';
 
 /// Kerangka halaman pengunjung: header PetraPark, isi di tengah, footer.
 class PetraShell extends StatelessWidget {
-  const PetraShell({super.key, required this.child, this.step, this.showLogout = false, this.onBack});
+  const PetraShell({
+    super.key,
+    required this.child,
+    this.step,
+    this.actions = const [],
+    this.onBack,
+    this.backTooltip = 'Kembali ke daftar gedung',
+  });
 
   final Widget child;
   final int? step; // 1..3, ditampilkan sebagai stepper di atas isi
-  final bool showLogout;
+  final List<Widget> actions;
+  final String backTooltip;
   final VoidCallback? onBack;
 
   @override
@@ -28,7 +36,7 @@ class PetraShell extends StatelessWidget {
                 children: [
                   Column(
                     children: [
-                      _Header(hPad: hPad, showLogout: showLogout, onBack: onBack),
+                      _Header(hPad: hPad, actions: actions, onBack: onBack, backTooltip: backTooltip),
                       Center(
                         child: ConstrainedBox(
                           constraints: const BoxConstraints(maxWidth: 1184),
@@ -61,9 +69,10 @@ class PetraShell extends StatelessWidget {
 }
 
 class _Header extends StatelessWidget {
-  const _Header({required this.hPad, required this.showLogout, this.onBack});
+  const _Header({required this.hPad, required this.actions, required this.backTooltip, this.onBack});
   final double hPad;
-  final bool showLogout;
+  final List<Widget> actions;
+  final String backTooltip;
   final VoidCallback? onBack;
 
   @override
@@ -76,55 +85,73 @@ class _Header extends StatelessWidget {
       alignment: Alignment.center,
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 1184 - 96),
-        child: Row(
+        child: OverflowBar(
+          alignment: MainAxisAlignment.spaceBetween,
+          overflowAlignment: OverflowBarAlignment.end,
+          spacing: 12,
+          overflowSpacing: 4,
           children: [
-            if (onBack != null)
-              IconButton(
-                tooltip: 'Kembali ke daftar gedung',
-                icon: const Icon(Icons.arrow_back),
-                onPressed: onBack,
-              ),
-            Container(
-              width: 32,
-              height: 32,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(color: Pk.dark, borderRadius: BorderRadius.circular(3)),
-              child: const Text(
-                'P',
-                style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 16),
-              ),
-            ),
-            const SizedBox(width: 10),
-            const Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('PetraPark', maxLines: 1, overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15, height: 1.1)),
-                  Text('SMART PARKING', maxLines: 1, overflow: TextOverflow.ellipsis,
-                      style: TextStyle(color: Pk.muted, fontSize: 9, letterSpacing: 1.6)),
-                ],
-              ),
-            ),
-            ValueListenableBuilder<bool?>(
-              valueListenable: serverOnline,
-              builder: (context, online, _) {
-                final label = online == false ? 'Sistem tidak terhubung' : 'Sistem aktif';
-                final indicator = Container(width: 7, height: 7, color: online == false ? Pk.error : Pk.ink);
-                if (MediaQuery.sizeOf(context).width < 480) {
-                  return Tooltip(message: label, child: indicator);
-                }
-                return Row(
-                  mainAxisSize: MainAxisSize.min,
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (onBack != null)
+                  IconButton(tooltip: backTooltip, icon: const Icon(Icons.arrow_back), onPressed: onBack),
+                Container(
+                  width: 32,
+                  height: 32,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(color: Pk.dark, borderRadius: BorderRadius.circular(3)),
+                  child: const Text(
+                    'P',
+                    style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 16),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                const Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    indicator,
-                    const SizedBox(width: 6),
-                    Text(label, style: TextStyle(fontSize: 12, color: online == false ? Pk.error : Pk.muted)),
+                    Text(
+                      'PetraPark',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15, height: 1.1),
+                    ),
+                    Text(
+                      'SMART PARKING',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(color: Pk.muted, fontSize: 9, letterSpacing: 1.6),
+                    ),
                   ],
-                );
-              },
+                ),
+              ],
             ),
-            if (showLogout) const LogoutButton(),
+            Wrap(
+              alignment: WrapAlignment.end,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 8,
+              children: [
+                ValueListenableBuilder<bool?>(
+                  valueListenable: serverOnline,
+                  builder: (context, online, _) {
+                    final label = online == false ? 'Sistem tidak terhubung' : 'Sistem aktif';
+                    final indicator = Container(width: 7, height: 7, color: online == false ? Pk.error : Pk.ink);
+                    if (MediaQuery.sizeOf(context).width < 480) {
+                      return Tooltip(message: label, child: indicator);
+                    }
+                    return Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        indicator,
+                        const SizedBox(width: 6),
+                        Text(label, style: TextStyle(fontSize: 12, color: online == false ? Pk.error : Pk.muted)),
+                      ],
+                    );
+                  },
+                ),
+                ...actions,
+              ],
+            ),
           ],
         ),
       ),

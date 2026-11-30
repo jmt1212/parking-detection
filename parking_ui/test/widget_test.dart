@@ -84,63 +84,73 @@ void main() {
     expect(nextSlotLabel([s('T-01'), s('T-07'), s('Slot A3')], 'T'), 'T-08');
   });
 
-  testWidgets('Masuk dan pendaftaran mengikuti bahasa aplikasi', (tester) async {
-    await tester.pumpWidget(const ParkingApp());
-    expect(find.text('Masuk ke PetraPark'), findsOneWidget);
-    expect(find.text('Kelola'), findsNothing);
-    await tester.tap(find.text('Belum punya akun? Daftar'));
-    await tester.pumpAndSettle();
-    expect(find.text('Buat akun'), findsOneWidget);
-    expect(find.text('Ulangi kata sandi'), findsOneWidget);
-    await tester.tap(find.text('Daftar'));
-    await tester.pumpAndSettle();
-    expect(find.text('Masukkan nama pengguna.'), findsOneWidget);
-  });
-
-  testWidgets('Peran menentukan halaman awal dan akses kelola', (tester) async {
-    addTearDown(() => api.role.value = null);
-    await tester.pumpWidget(const ParkingApp());
-    api.role.value = 'user';
-    await tester.pump();
-    expect(find.text('Ketersediaan parkir kampus'), findsOneWidget);
-    expect(find.text('Kelola'), findsNothing);
-    expect(find.text('Unggah foto'), findsNothing);
-    api.role.value = 'admin';
-    await tester.pump();
-    expect(find.text('Kelola gedung'), findsOneWidget);
-    expect(find.text('Tambah gedung'), findsOneWidget);
-  });
-
-  for (final role in ['user', 'admin']) {
-    testWidgets('Tombol Keluar mengakhiri sesi $role', (tester) async {
-      var logouts = 0;
-      await http.runWithClient(() async {
-        await api.authenticate('contoh', 'contoh-sandi', signup: false);
-        await tester.pumpWidget(const ParkingApp());
-        await tester.pumpAndSettle();
-        await tester.tap(find.text('Keluar'));
-        await tester.pumpAndSettle();
-        expect(logouts, 1);
-        expect(api.authHeaders, isEmpty);
-        expect(find.text('Masuk ke PetraPark'), findsOneWidget);
-        expect(find.text('Keluar'), findsNothing);
-      }, () => MockClient((request) async {
-        switch (request.url.path) {
-          case '/api/auth/login':
-            return http.Response('{"role":"$role","token":"sesi-contoh"}', 200);
-          case '/api/buildings':
-            return http.Response('[]', 200);
-          case '/api/auth/logout':
-            expect(request.method, 'POST');
+  testWidgets('Pengunjung dapat masuk sebagai admin dan kembali dari Kelola tanpa keluar', (tester) async {
+    var buildings = '[]';
+    var loginAllowed = false;
+    var logouts = 0;
+    await http.runWithClient(() async {
+      await tester.pumpWidget(const ParkingApp());
+      await tester.pumpAndSettle();
+      expect(find.text('Ketersediaan parkir kampus'), findsOneWidget);
+      expect(find.text('Kelola'), findsNothing);
+      expect(find.text('Keluar'), findsNothing);
+      await tester.tap(find.text('Masuk sebagai admin'));
+      await tester.pumpAndSettle();
+      expect(find.text('Daftar'), findsNothing);
+      await tester.tap(find.text('Masuk'));
+      await tester.pumpAndSettle();
+      expect(find.text('Masukkan nama pengguna.'), findsOneWidget);
+      await tester.enterText(find.byType(TextField).first, 'contoh');
+      await tester.enterText(find.byType(TextField).last, 'contoh-sandi');
+      await tester.tap(find.text('Masuk'));
+      await tester.pumpAndSettle();
+      expect(find.text('Hanya admin yang dapat masuk.'), findsOneWidget);
+      expect(api.authHeaders, isEmpty);
+      loginAllowed = true;
+      await tester.tap(find.text('Masuk'));
+      await tester.pumpAndSettle();
+      expect(find.text('Ketersediaan parkir kampus'), findsOneWidget);
+      await tester.tap(find.text('Kelola'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Tambah gedung'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField).first, 'Gedung P');
+      await tester.tap(find.text('Simpan'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Kembali ke tampilan pengunjung'));
+      await tester.pumpAndSettle();
+      expect(find.text('Gedung P'), findsOneWidget);
+      expect(find.text('Kelola'), findsOneWidget);
+      await tester.tap(find.text('Keluar'));
+      await tester.pumpAndSettle();
+      expect(logouts, 1);
+      expect(api.authHeaders, isEmpty);
+      expect(find.text('Gedung P'), findsOneWidget);
+      expect(find.text('Masuk sebagai admin'), findsOneWidget);
+      expect(find.text('Kelola'), findsNothing);
+    }, () => MockClient((request) async {
+      switch (request.url.path) {
+        case '/api/auth/login':
+          return loginAllowed
+              ? http.Response('{"role":"admin","token":"sesi-contoh"}', 200)
+              : http.Response('{"detail":"Hanya admin yang dapat masuk."}', 403);
+        case '/api/buildings':
+          if (request.method == 'POST') {
             expect(request.headers['Authorization'], 'Bearer sesi-contoh');
-            logouts++;
-            return http.Response('', 204);
-          default:
-            throw StateError('Permintaan tidak terduga: ${request.url.path}');
-        }
-      }));
-    });
-  }
+            const added = '{"id":"p","name":"Gedung P"}';
+            buildings = '[$added]';
+            return http.Response(added, 201);
+          }
+          return http.Response(buildings, 200);
+        case '/api/auth/logout':
+          expect(request.headers['Authorization'], 'Bearer sesi-contoh');
+          logouts++;
+          return http.Response('', 204);
+        default:
+          throw StateError('Permintaan tidak terduga: ${request.url.path}');
+      }
+    }));
+  });
 
   for (final width in [360.0, 1000.0]) {
     testWidgets('Navigasi gedung dan posisi tombol pada lebar $width', (tester) async {
@@ -157,14 +167,13 @@ void main() {
         '/api/browse': '{"path":"/model","dirs":[],"models":[]}',
       };
       await http.runWithClient(() async {
-        api.role.value = 'user';
         await tester.pumpWidget(const ParkingApp());
         await tester.pumpAndSettle();
-        void checkLogoutAlignment() {
-          final button = find.widgetWithText(OutlinedButton, 'Keluar');
-          expect((tester.getCenter(button) - tester.getCenter(find.text('Keluar'))).distance, lessThan(1));
+        void checkAlignment(String label) {
+          final button = find.widgetWithText(OutlinedButton, label);
+          expect((tester.getCenter(button) - tester.getCenter(find.text(label))).distance, lessThan(1));
         }
-        checkLogoutAlignment();
+        checkAlignment('Masuk sebagai admin');
         await tester.tap(find.text('Gedung Q'));
         await tester.pumpAndSettle();
         final back = find.byTooltip('Kembali ke daftar gedung');
@@ -176,7 +185,11 @@ void main() {
 
         api.role.value = 'admin';
         await tester.pumpAndSettle();
-        checkLogoutAlignment();
+        checkAlignment('Keluar');
+        checkAlignment('Kelola');
+        expect(tester.getCenter(find.text('Keluar')).dy, closeTo(tester.getCenter(find.text('Kelola')).dy, 1));
+        await tester.tap(find.text('Kelola'));
+        await tester.pumpAndSettle();
         await tester.tap(width < 600 ? find.byTooltip('Model deteksi') : find.text('Model deteksi'));
         await tester.pumpAndSettle();
         expect(find.byType(ModelPage), findsOneWidget);

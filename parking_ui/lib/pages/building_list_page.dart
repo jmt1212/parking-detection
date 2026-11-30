@@ -109,6 +109,11 @@ class _BuildingListPageState extends State<BuildingListPage> {
     final buildings = _buildings;
     return Scaffold(
       appBar: AppBar(
+        leading: IconButton(
+          tooltip: 'Kembali ke tampilan pengunjung',
+          icon: const Icon(Icons.arrow_back),
+          onPressed: () => Navigator.pop(context),
+        ),
         title: const Text('Kelola gedung'),
         actions: [
           if (MediaQuery.sizeOf(context).width < 600)

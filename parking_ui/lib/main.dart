@@ -1,8 +1,6 @@
 import 'package:flutter/material.dart';
 
 import 'common.dart';
-import 'pages/auth_page.dart';
-import 'pages/building_list_page.dart';
 import 'pages/home_page.dart';
 import 'theme.dart';
 
@@ -25,11 +23,7 @@ class ParkingApp extends StatelessWidget {
         title: 'PetraPark · Ketersediaan Parkir',
         debugShowCheckedModeBanner: false,
         theme: buildTheme(),
-        home: switch (role) {
-          'admin' => const BuildingListPage(),
-          'user' => const HomePage(),
-          _ => const AuthPage(),
-        },
+        home: const HomePage(),
       ),
     );
   }

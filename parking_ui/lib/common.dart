@@ -166,16 +166,28 @@ class _LogoutButtonState extends State<LogoutButton> {
       child: Center(
         widthFactor: 1,
         heightFactor: 1,
-        child: OutlinedButton(
-          onPressed: widget.enabled && !_pending ? _logout : null,
-          style: OutlinedButton.styleFrom(
-            alignment: Alignment.center,
-            minimumSize: const Size(72, 36),
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-          ),
-          child: const Text('Keluar', textAlign: TextAlign.center),
-        ),
+        child: HeaderButton(label: 'Keluar', onPressed: widget.enabled && !_pending ? _logout : null),
       ),
+    );
+  }
+}
+
+class HeaderButton extends StatelessWidget {
+  const HeaderButton({super.key, required this.label, required this.onPressed});
+
+  final String label;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return OutlinedButton(
+      onPressed: onPressed,
+      style: OutlinedButton.styleFrom(
+        alignment: Alignment.center,
+        minimumSize: const Size(72, 36),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+      ),
+      child: Text(label, textAlign: TextAlign.center),
     );
   }
 }

@@ -5,13 +5,13 @@ backend YOLO di `../backend`.
 
 ## Alur pengunjung
 
-Pengunjung masuk atau mendaftar, memilih gedung, lalu melihat jumlah lot tersedia, peta foto,
+Pengunjung langsung memilih gedung tanpa akun, lalu melihat jumlah lot tersedia, peta foto,
 dan status tiap lot. Waktu deteksi ditampilkan pada halaman gedung. Tombol **Perbarui ketersediaan**
 memuat hasil terbaru dari pengelola.
 
 ## Kelola (admin)
 
-Admin masuk langsung ke **Kelola gedung**. Pilih gedung dan foto, atur poligon lot, lalu jalankan
+Pilih **Masuk sebagai admin**. Setelah masuk, tombol **Kelola** muncul di halaman pilihan gedung. Pilih gedung dan foto, atur poligon lot, lalu jalankan
 deteksi untuk memperbarui data pengunjung. Pengaturan model tersedia dari bilah atas halaman kelola.
 
 ## Menjalankan
@@ -27,7 +27,7 @@ Untuk pemasangan backend dan pembuatan akun admin, lihat [petunjuk proyek](../RE
 | `lib/common.dart` | Warna status, dialog, dan widget kecil yang dipakai bersama |
 | `lib/theme.dart`, `lib/widgets/petra.dart` | Tema monokrom PetraPark, header/footer, stepper, panel |
 | `lib/pages/home_page.dart` | Langkah 1: pilih gedung |
-| `lib/pages/auth_page.dart` | Masuk dan pendaftaran akun pengunjung |
+| `lib/pages/auth_page.dart` | Formulir masuk admin |
 | `lib/pages/occupancy_page.dart` | Ketersediaan dan status lot per gedung |
 | `lib/pages/building_list_page.dart` | Kelola: daftar gedung |
 | `lib/pages/building_page.dart` | Kelola: foto dalam satu gedung dan foto acuan |

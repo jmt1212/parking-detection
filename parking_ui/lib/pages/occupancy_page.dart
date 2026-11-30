@@ -5,6 +5,7 @@ import '../common.dart';
 import '../theme.dart';
 import '../widgets/petra.dart';
 import '../widgets/slot_canvas.dart';
+import 'auth_page.dart';
 
 class OccupancyPage extends StatefulWidget {
   const OccupancyPage({super.key, required this.building});
@@ -51,7 +52,7 @@ class _OccupancyPageState extends State<OccupancyPage> {
     final result = photo?.lastResult;
     return PetraShell(
       step: 2,
-      showLogout: true,
+      actions: [if (api.role.value == 'admin') const LogoutButton() else const AdminLoginButton()],
       onBack: () => Navigator.pop(context),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,

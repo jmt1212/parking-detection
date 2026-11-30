@@ -1,8 +1,7 @@
 # PetraPark — Deteksi Lot Parkir
 
-Pengunjung masuk dan memilih gedung untuk melihat jumlah lot yang tersedia, peta parkir,
-serta status setiap lot berdasarkan deteksi terakhir pengelola. Admin langsung masuk ke
-**Kelola gedung** untuk mengatur gedung, foto, lot, dan model deteksi.
+Pengunjung langsung memilih gedung untuk melihat jumlah lot yang tersedia, peta parkir,
+serta status setiap lot berdasarkan deteksi terakhir pengelola. Admin memilih **Masuk sebagai admin**, lalu membuka **Kelola** dari tampilan pengunjung untuk mengatur gedung, foto, lot, dan model deteksi.
 
 Proyek ini terdiri dari dua bagian yang dijalankan bersamaan:
 
@@ -100,7 +99,7 @@ Pilihan tambahan:
 
 ### Akun dan penggunaan pertama
 
-1. Untuk membuat akun pengunjung, buka **Daftar** di layar masuk.
+1. Pengunjung dapat langsung memilih gedung tanpa akun.
 2. Untuk membuat admin, jalankan salah satu perintah berikut di terminal lokal setelah menyiapkan backend.
    Masukkan nama pengguna dan kata sandi saat diminta. Setelah akun dibuat, jalankan launcher seperti biasa.
 
@@ -116,7 +115,7 @@ Pilihan tambahan:
    powershell -ExecutionPolicy Bypass -File .\start.ps1 -CreateAdmin
    ```
 
-3. Masuk sebagai admin, pilih gedung dan foto, atur lot, lalu pilih **Jalankan deteksi**.
+3. Pilih **Masuk sebagai admin**, masuk dengan akun admin, lalu buka **Kelola**. Pilih gedung dan foto, atur lot, lalu pilih **Jalankan deteksi**. Gunakan tombol kembali untuk melihat hasil di tampilan pengunjung dengan sesi admin yang sama.
    Gedung Q memiliki contoh foto dan konfigurasi lot yang bisa langsung dianalisis.
 4. Pengunjung dapat memilih gedung dan menekan **Perbarui ketersediaan** untuk memuat hasil terbaru.
    Gedung yang belum memiliki hasil ditampilkan dengan status **Belum ada hasil deteksi**.

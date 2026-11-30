@@ -53,7 +53,7 @@ async def lifespan(app):
 
 app = FastAPI(title="Deteksi Lot Parkir", lifespan=lifespan)
 admin = APIRouter(dependencies=[Depends(auth.require_admin)])
-viewer = APIRouter(dependencies=[Depends(auth.current_role)])
+viewer = APIRouter(dependencies=[Depends(auth.optional_role)])
 app.include_router(auth.router)
 app.add_middleware(
     CORSMiddleware,
@@ -673,7 +673,7 @@ def get_photo(photo_id: str):
 
 
 @viewer.get("/api/photos/{photo_id}/image")
-def get_photo_image(photo_id: str, role: str = Depends(auth.current_role)):
+def get_photo_image(photo_id: str, role: Optional[str] = Depends(auth.optional_role)):
     with db_lock:
         db = load_db()
     photo = find(db["photos"], photo_id, "Foto")

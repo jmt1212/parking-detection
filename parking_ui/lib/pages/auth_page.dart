@@ -16,8 +16,6 @@ class _AuthPageState extends State<AuthPage> {
   final _form = GlobalKey<FormState>();
   final _username = TextEditingController();
   final _password = TextEditingController();
-  final _confirmation = TextEditingController();
-  bool _signup = false;
   bool _busy = false;
   bool _obscure = true;
   String? _error;
@@ -26,19 +24,7 @@ class _AuthPageState extends State<AuthPage> {
   void dispose() {
     _username.dispose();
     _password.dispose();
-    _confirmation.dispose();
     super.dispose();
-  }
-
-  void _switchMode() {
-    _form.currentState?.reset();
-    _password.clear();
-    _confirmation.clear();
-    setState(() {
-      _signup = !_signup;
-      _obscure = true;
-      _error = null;
-    });
   }
 
   Future<void> _submit() async {
@@ -48,7 +34,7 @@ class _AuthPageState extends State<AuthPage> {
       _error = null;
     });
     try {
-      await api.authenticate(_username.text, _password.text, signup: _signup);
+      await api.authenticate(_username.text, _password.text);
     } on ApiException catch (e) {
       if (mounted) setState(() => _error = e.message);
     } finally {
@@ -59,17 +45,17 @@ class _AuthPageState extends State<AuthPage> {
   @override
   Widget build(BuildContext context) {
     return PetraShell(
+      onBack: () => Navigator.pop(context),
+      backTooltip: 'Kembali',
       child: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 430),
           child: Column(
             children: [
               const SizedBox(height: 20),
-              PageHeading(
-                title: _signup ? 'Buat akun' : 'Masuk ke PetraPark',
-                subtitle: _signup
-                    ? 'Daftar untuk melihat ketersediaan lot parkir kampus.'
-                    : 'Masuk untuk memantau parkir kampus.',
+              const PageHeading(
+                title: 'Masuk sebagai admin',
+                subtitle: 'Gunakan akun admin untuk mengelola parkir kampus.',
                 center: true,
               ),
               const SizedBox(height: 28),
@@ -91,12 +77,11 @@ class _AuthPageState extends State<AuthPage> {
                         TextFormField(
                           controller: _password,
                           obscureText: _obscure,
-                          autofillHints: [_signup ? AutofillHints.newPassword : AutofillHints.password],
-                          textInputAction: _signup ? TextInputAction.next : TextInputAction.done,
-                          onFieldSubmitted: (_) { if (!_signup) _submit(); },
+                          autofillHints: const [AutofillHints.password],
+                          textInputAction: TextInputAction.done,
+                          onFieldSubmitted: (_) => _submit(),
                           decoration: InputDecoration(
                             labelText: 'Kata sandi',
-                            helperText: _signup ? 'Gunakan 8–128 karakter.' : null,
                             suffixIcon: IconButton(
                               tooltip: _obscure ? 'Tampilkan kata sandi' : 'Sembunyikan kata sandi',
                               icon: Icon(_obscure ? Icons.visibility_outlined : Icons.visibility_off_outlined),
@@ -105,39 +90,33 @@ class _AuthPageState extends State<AuthPage> {
                           ),
                           validator: (v) => (v ?? '').isEmpty ? 'Masukkan kata sandi.' : null,
                         ),
-                        if (_signup) ...[
-                          const SizedBox(height: 16),
-                          TextFormField(
-                            controller: _confirmation,
-                            obscureText: _obscure,
-                            decoration: const InputDecoration(labelText: 'Ulangi kata sandi'),
-                            onFieldSubmitted: (_) => _submit(),
-                            validator: (v) => v != _password.text ? 'Kata sandi tidak cocok.' : null,
-                          ),
-                        ],
                         if (_error != null) ...[
                           const SizedBox(height: 12),
                           Text(_error!, style: const TextStyle(color: Pk.error)),
                         ],
                         const SizedBox(height: 20),
-                        FilledButton(
-                          onPressed: _busy ? null : _submit,
-                          child: Text(_busy ? 'Memproses…' : _signup ? 'Daftar' : 'Masuk'),
-                        ),
+                        FilledButton(onPressed: _busy ? null : _submit, child: Text(_busy ? 'Memproses…' : 'Masuk')),
                       ],
                     ),
                   ),
                 ),
               ),
-              const SizedBox(height: 10),
-              TextButton(
-                onPressed: _busy ? null : _switchMode,
-                child: Text(_signup ? 'Sudah punya akun? Masuk' : 'Belum punya akun? Daftar'),
-              ),
             ],
           ),
         ),
       ),
+    );
+  }
+}
+
+class AdminLoginButton extends StatelessWidget {
+  const AdminLoginButton({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return HeaderButton(
+      label: 'Masuk sebagai admin',
+      onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AuthPage())),
     );
   }
 }

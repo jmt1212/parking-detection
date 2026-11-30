@@ -74,12 +74,6 @@ def issue_session(db, account_id, role):
     return {"token": token, "role": role}
 
 
-@router.post("/signup", status_code=201)
-def signup(body: Credentials):
-    with closing(sqlite3.connect(ACCOUNT_DB)) as db, db:
-        return issue_session(db, create_account(db, body, "user"), "user")
-
-
 @router.post("/login")
 def login(body: Credentials):
     with closing(sqlite3.connect(ACCOUNT_DB)) as db, db:
@@ -90,10 +84,12 @@ def login(body: Credentials):
         salt = row[1] if row else bytes(16)
         if len(body.password) > 128 or not hmac.compare_digest(hash_password(body.password, salt), row[2] if row else b""):
             raise HTTPException(401, "Nama pengguna atau kata sandi salah.")
+        if row[3] != "admin":
+            raise HTTPException(403, "Hanya admin yang dapat masuk.")
         return issue_session(db, row[0], row[3])
 
 
-def current_role(credentials: HTTPAuthorizationCredentials = Depends(bearer)):
+def optional_role(credentials: HTTPAuthorizationCredentials = Depends(bearer)):
     if credentials:
         with closing(sqlite3.connect(ACCOUNT_DB)) as db:
             row = db.execute(
@@ -102,7 +98,14 @@ def current_role(credentials: HTTPAuthorizationCredentials = Depends(bearer)):
             ).fetchone()
         if row:
             return row[0]
-    raise HTTPException(401, "Silakan masuk kembali.")
+        raise HTTPException(401, "Silakan masuk kembali.")
+    return None
+
+
+def current_role(role: str = Depends(optional_role)):
+    if role is None:
+        raise HTTPException(401, "Silakan masuk kembali.")
+    return role
 
 
 def require_admin(role: str = Depends(current_role)):

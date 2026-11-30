@@ -4,6 +4,8 @@ import '../api.dart';
 import '../common.dart';
 import '../theme.dart';
 import '../widgets/petra.dart';
+import 'auth_page.dart';
+import 'building_list_page.dart';
 import 'occupancy_page.dart';
 
 /// Langkah 1: pengunjung memilih gedung parkir.
@@ -45,7 +47,19 @@ class _HomePageState extends State<HomePage> {
     final buildings = _buildings;
     return PetraShell(
       step: 1,
-      showLogout: true,
+      actions: [
+        if (api.role.value == 'admin') ...[
+          HeaderButton(
+            label: 'Kelola',
+            onPressed: () async {
+              await Navigator.push(context, MaterialPageRoute(builder: (_) => const BuildingListPage()));
+              await _load();
+            },
+          ),
+          const LogoutButton(),
+        ] else
+          const AdminLoginButton(),
+      ],
       child: Column(
         children: [
           const SizedBox(height: 8),
