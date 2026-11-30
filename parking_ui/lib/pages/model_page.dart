@@ -96,15 +96,16 @@ class _ModelPageState extends State<ModelPage> {
   Future<void> _saveServer() async {
     final url = _serverController.text.trim().replaceAll(RegExp(r'/+$'), '');
     if (url.isEmpty) return;
-    final previous = api.baseUrl;
-    api.baseUrl = url;
     try {
-      await api.health();
-      if (mounted) showMessage(context, 'Terhubung ke $url');
-      await _load();
+      await ApiClient(url).health();
+      if (!mounted) return;
+      if (url == api.baseUrl) {
+        showMessage(context, 'Terhubung ke $url');
+        return;
+      }
+      await api.logout();
+      api.baseUrl = url;
     } on ApiException catch (e) {
-      api.baseUrl = previous;
-      _serverController.text = previous;
       if (mounted) showMessage(context, e.message, error: true);
     }
   }
@@ -117,6 +118,7 @@ class _ModelPageState extends State<ModelPage> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Pengaturan Model'),
+        actions: const [LogoutButton()],
         bottom: _busy ? const PreferredSize(preferredSize: Size.fromHeight(4), child: LinearProgressIndicator()) : null,
       ),
       body: _error != null
@@ -147,32 +149,7 @@ class _ModelPageState extends State<ModelPage> {
                       style: theme.textTheme.bodySmall,
                     ),
                     const SizedBox(height: 12),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: TextField(
-                            controller: _pathController,
-                            decoration: const InputDecoration(
-                              labelText: 'Lokasi folder',
-                              border: OutlineInputBorder(),
-                              isDense: true,
-                            ),
-                            onSubmitted: _open,
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        OutlinedButton(onPressed: () => _open(_pathController.text), child: const Text('Buka')),
-                      ],
-                    ),
-                    if (browse.exists)
-                      Align(
-                        alignment: Alignment.centerRight,
-                        child: OutlinedButton.icon(
-                          onPressed: _busy || settings.modelDir == browse.path ? null : () => _useFolder(browse.path),
-                          icon: const Icon(Icons.check),
-                          label: Text(settings.modelDir == browse.path ? 'Folder aktif' : 'Pakai folder ini'),
-                        ),
-                      ),
+                    _folderControls(browse, settings),
                     const SizedBox(height: 8),
                     if (!browse.exists)
                       _missingFolderCard(browse)
@@ -270,6 +247,42 @@ class _ModelPageState extends State<ModelPage> {
                 ),
               ),
             ),
+    );
+  }
+
+  Widget _folderControls(BrowseResult browse, Settings settings) {
+    final pathField = TextField(
+      controller: _pathController,
+      decoration: const InputDecoration(labelText: 'Lokasi folder', isDense: true),
+      onSubmitted: _open,
+    );
+    final active = settings.modelDir == browse.path;
+    final actions = Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        OutlinedButton(onPressed: () => _open(_pathController.text), child: const Text('Buka')),
+        if (browse.exists)
+          OutlinedButton.icon(
+            onPressed: active || _busy ? null : () => _useFolder(browse.path),
+            icon: const Icon(Icons.check, size: 16),
+            label: Text(active ? 'Folder aktif' : 'Pakai folder ini'),
+          ),
+      ],
+    );
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        if (constraints.maxWidth < 540 * MediaQuery.textScalerOf(context).scale(1)) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [pathField, const SizedBox(height: 8), actions],
+          );
+        }
+        return Row(
+          children: [Expanded(child: pathField), const SizedBox(width: 8), actions],
+        );
+      },
     );
   }
 

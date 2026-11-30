@@ -25,6 +25,7 @@ class _BuildingListPageState extends State<BuildingListPage> {
   }
 
   Future<void> _load() async {
+    if (!mounted) return;
     setState(() => _error = null);
     try {
       final buildings = await api.buildings();
@@ -119,6 +120,7 @@ class _BuildingListPageState extends State<BuildingListPage> {
               onPressed: _openModels,
             ),
           IconButton(tooltip: 'Muat ulang', icon: const Icon(Icons.refresh), onPressed: _load),
+          const LogoutButton(),
         ],
       ),
       floatingActionButton: FloatingActionButton.extended(

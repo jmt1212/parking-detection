@@ -349,6 +349,9 @@ import 'dart:convert';
 import 'dart:typed_data';
 import 'dart:ui';
 
+import 'package:flutter/foundation.dart' show ValueNotifier;
+import 'session_storage.dart';
+
 import 'package:http/http.dart' as http;
 
 /// Klien untuk backend FastAPI (backend/main.py).
@@ -356,18 +359,60 @@ class ApiClient {
   ApiClient(this.baseUrl);
 
   String baseUrl;
+  String? _token;
+  final role = ValueNotifier<String?>(null);
+
+  Map<String, String> get authHeaders => {
+    if (_token != null) 'Authorization': 'Bearer $_token',
+  };
+
+  void _clearSession() {
+    _token = null;
+    storeToken(baseUrl, null);
+    role.value = null;
+  }
+
+  Future<void> restoreSession() async {
+    _token = readToken(baseUrl);
+    if (_token == null) return;
+    try {
+      final data = await _send(http.get(_uri('/api/auth/me'), headers: authHeaders));
+      role.value = data['role'];
+    } on ApiException {
+      _clearSession();
+    }
+  }
+
+  Future<void> authenticate(String username, String password, {required bool signup}) async {
+    final path = signup ? 'signup' : 'login';
+    final data = await _send(http.post(
+      _uri('/api/auth/$path'),
+      headers: _json,
+      body: jsonEncode({'username': username.trim(), 'password': password}),
+    ));
+    _token = data['token'];
+    storeToken(baseUrl, _token);
+    role.value = data['role'];
+  }
+
+  Future<void> logout() async {
+    await _send(http.post(_uri('/api/auth/logout'), headers: authHeaders));
+    _clearSession();
+  }
 
   Uri _uri(String path, [Map<String, String>? query]) => Uri.parse('$baseUrl$path').replace(queryParameters: query);
 
   String photoImageUrl(String photoId) => '$baseUrl/api/photos/$photoId/image';
 
   Future<dynamic> _send(Future<http.Response> request) async {
+    final token = _token;
     final http.Response res;
     try {
       res = await request.timeout(const Duration(seconds: 120));
     } catch (_) {
       throw ApiException('Tidak dapat terhubung ke server ($baseUrl)');
     }
+    if (res.statusCode == 401 && token != null && token == _token) _clearSession();
     if (res.statusCode >= 400) {
       var message = 'Server mengembalikan error ${res.statusCode}';
       try {
@@ -380,17 +425,22 @@ class ApiClient {
     return jsonDecode(utf8.decode(res.bodyBytes));
   }
 
-  Map<String, String> get _json => {'Content-Type': 'application/json'};
+  Map<String, String> get _json => {...authHeaders, 'Content-Type': 'application/json'};
 
   Future<void> health() => _send(http.get(_uri('/api/health')));
 
   // Gedung
   Future<List<Building>> buildings() async {
-    final data = await _send(http.get(_uri('/api/buildings'))) as List;
+    final data = await _send(http.get(_uri('/api/buildings'), headers: authHeaders)) as List;
     return data.map((e) => Building.fromJson(e)).toList();
   }
 
-  Future<Building> building(String id) async => Building.fromJson(await _send(http.get(_uri('/api/buildings/$id'))));
+  Future<({Building building, Photo? photo})> occupancy(String id) async {
+    final data = await _send(http.get(_uri('/api/buildings/$id/occupancy'), headers: authHeaders));
+    return (building: Building.fromJson(data['building']), photo: data['photo'] == null ? null : Photo.fromJson(data['photo']));
+  }
+
+  Future<Building> building(String id) async => Building.fromJson(await _send(http.get(_uri('/api/buildings/$id'), headers: authHeaders)));
 
   Future<Building> addBuilding(String name, String location) async => Building.fromJson(
     await _send(
@@ -409,23 +459,24 @@ class ApiClient {
         ),
       );
 
-  Future<void> deleteBuilding(String id) => _send(http.delete(_uri('/api/buildings/$id')));
+  Future<void> deleteBuilding(String id) => _send(http.delete(_uri('/api/buildings/$id'), headers: authHeaders));
 
   // Foto
   Future<List<Photo>> photos(String buildingId) async {
-    final data = await _send(http.get(_uri('/api/buildings/$buildingId/photos'))) as List;
+    final data = await _send(http.get(_uri('/api/buildings/$buildingId/photos'), headers: authHeaders)) as List;
     return data.map((e) => Photo.fromJson(e)).toList();
   }
 
-  Future<Photo> photo(String id) async => Photo.fromJson(await _send(http.get(_uri('/api/photos/$id'))));
+  Future<Photo> photo(String id) async => Photo.fromJson(await _send(http.get(_uri('/api/photos/$id'), headers: authHeaders)));
 
   Future<Photo> uploadPhoto(String buildingId, String filename, Uint8List bytes) async {
     final req = http.MultipartRequest('POST', _uri('/api/buildings/$buildingId/photos'))
+      ..headers.addAll(authHeaders)
       ..files.add(http.MultipartFile.fromBytes('file', bytes, filename: filename));
     return Photo.fromJson(await _send(req.send().then(http.Response.fromStream)));
   }
 
-  Future<void> deletePhoto(String id) => _send(http.delete(_uri('/api/photos/$id')));
+  Future<void> deletePhoto(String id) => _send(http.delete(_uri('/api/photos/$id'), headers: authHeaders));
 
   Future<Photo> saveSlots(String photoId, List<Slot> slots) async => Photo.fromJson(
     await _send(
@@ -438,7 +489,7 @@ class ApiClient {
   );
 
   Future<Layout> layout(String buildingId) async =>
-      Layout.fromJson(await _send(http.get(_uri('/api/buildings/$buildingId/layout'))));
+      Layout.fromJson(await _send(http.get(_uri('/api/buildings/$buildingId/layout'), headers: authHeaders)));
 
   Future<DetectionResult> detectWithSlots(String photoId, List<Slot> slots) async => DetectionResult.fromJson(
     await _send(
@@ -455,7 +506,7 @@ class ApiClient {
   );
 
   // Model & pengaturan
-  Future<Settings> settings() async => Settings.fromJson(await _send(http.get(_uri('/api/settings'))));
+  Future<Settings> settings() async => Settings.fromJson(await _send(http.get(_uri('/api/settings'), headers: authHeaders)));
 
   Future<Settings> updateSettings({String? modelDir, String? model, double? conf, double? overlap}) async =>
       Settings.fromJson(
@@ -469,12 +520,12 @@ class ApiClient {
       );
 
   Future<List<ModelFile>> models() async {
-    final data = await _send(http.get(_uri('/api/models')));
+    final data = await _send(http.get(_uri('/api/models'), headers: authHeaders));
     return (data['models'] as List).map((e) => ModelFile.fromJson(e)).toList();
   }
 
   Future<BrowseResult> browse([String? path]) async =>
-      BrowseResult.fromJson(await _send(http.get(_uri('/api/browse', path == null ? null : {'path': path}))));
+      BrowseResult.fromJson(await _send(http.get(_uri('/api/browse', path == null ? null : {'path': path}), headers: authHeaders)));
 }
 
 class ApiException implements Exception {
@@ -492,6 +543,7 @@ class Building {
     required this.photoCount,
     required this.lotCount,
     required this.layoutPhotoId,
+    this.occupancy,
   });
   final String id;
   final String name;
@@ -499,6 +551,7 @@ class Building {
   final int photoCount;
   final int lotCount;
   final String? layoutPhotoId;
+  final Summary? occupancy;
 
   String get code {
     final words = name.trim().split(RegExp(r'\s+'));
@@ -516,6 +569,7 @@ class Building {
     photoCount: j['photo_count'] ?? 0,
     lotCount: j['lot_count'] ?? 0,
     layoutPhotoId: j['layout_photo_id'],
+    occupancy: j['occupancy'] == null ? null : Summary.fromJson(j['occupancy']),
   );
 }
 
@@ -647,6 +701,7 @@ class DetectionResult {
     required this.slots,
     required this.cars,
     required this.elapsedMs,
+    this.detectedAt,
     required this.warning,
     required this.layoutSource,
     required this.layoutWarning,
@@ -656,6 +711,7 @@ class DetectionResult {
   final List<SlotResult> slots;
   final List<Rect> cars;
   final int elapsedMs;
+  final DateTime? detectedAt;
   final String? warning;
   final String layoutSource;
   final String? layoutWarning;
@@ -675,6 +731,7 @@ class DetectionResult {
         .toList(),
     cars: (j['cars'] as List).map((c) => _rect(c['bbox'])).toList(),
     elapsedMs: j['elapsed_ms'] ?? 0,
+    detectedAt: DateTime.tryParse(j['detected_at'] ?? '')?.toLocal(),
     warning: j['warning'],
     layoutSource: j['layout_source'] ?? 'photo',
     layoutWarning: j['layout_warning'],

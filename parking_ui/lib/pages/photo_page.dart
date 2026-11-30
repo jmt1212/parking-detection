@@ -551,10 +551,11 @@ class _PhotoPageState extends State<PhotoPage> {
     }
   }
 
+  Future<bool> _canLeave() async =>
+      !_dirty || await confirm(context, 'Buang perubahan?', 'Perubahan slot belum disimpan.', action: 'Buang');
+
   Future<void> _leave() async {
-    if (!_dirty || await confirm(context, 'Buang perubahan?', 'Perubahan slot belum disimpan.', action: 'Buang')) {
-      if (mounted) Navigator.pop(context);
-    }
+    if (await _canLeave() && mounted) Navigator.pop(context);
   }
 
   @override
@@ -578,6 +579,7 @@ class _PhotoPageState extends State<PhotoPage> {
                   label: const Text('Simpan'),
                 ),
               ),
+            LogoutButton(canLeave: _canLeave, enabled: !_busy),
           ],
           bottom: _busy
               ? const PreferredSize(preferredSize: Size.fromHeight(4), child: LinearProgressIndicator())

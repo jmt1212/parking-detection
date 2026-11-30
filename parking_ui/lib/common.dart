@@ -132,3 +132,50 @@ class SummaryChips extends StatelessWidget {
     );
   }
 }
+
+class LogoutButton extends StatefulWidget {
+  const LogoutButton({super.key, this.canLeave, this.enabled = true});
+
+  final Future<bool> Function()? canLeave;
+  final bool enabled;
+
+  @override
+  State<LogoutButton> createState() => _LogoutButtonState();
+}
+
+class _LogoutButtonState extends State<LogoutButton> {
+  bool _pending = false;
+
+  Future<void> _logout() async {
+    setState(() => _pending = true);
+    try {
+      final canLeave = widget.canLeave;
+      if (canLeave != null && !await canLeave()) return;
+      if (mounted) await api.logout();
+    } on ApiException catch (e) {
+      if (mounted) showMessage(context, e.message, error: true);
+    } finally {
+      if (mounted) setState(() => _pending = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 8),
+      child: Center(
+        widthFactor: 1,
+        heightFactor: 1,
+        child: OutlinedButton(
+          onPressed: widget.enabled && !_pending ? _logout : null,
+          style: OutlinedButton.styleFrom(
+            alignment: Alignment.center,
+            minimumSize: const Size(72, 36),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+          ),
+          child: const Text('Keluar', textAlign: TextAlign.center),
+        ),
+      ),
+    );
+  }
+}
