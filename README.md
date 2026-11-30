@@ -1,8 +1,7 @@
 # PetraPark — Deteksi Lot Parkir
 
-Aplikasi untuk mengecek ketersediaan lot parkir dari foto. Pengunjung memilih gedung dan mengunggah
-foto parkiran. Model YOLO lalu mendeteksi mobil, dan setiap lot ditandai **kosong** (hijau),
-**terisi** (merah), atau **anomali** (kuning, terdeteksi lebih dari satu kendaraan).
+Pengunjung langsung memilih gedung untuk melihat jumlah lot yang tersedia, peta parkir,
+serta status setiap lot berdasarkan deteksi terakhir pengelola. Admin memilih **Masuk sebagai admin**, lalu membuka **Kelola** dari tampilan pengunjung untuk mengatur gedung, foto, lot, dan model deteksi.
 
 Proyek ini terdiri dari dua bagian yang dijalankan bersamaan:
 
@@ -98,9 +97,35 @@ Pilihan tambahan:
 - `--no-browser`: jangan buka browser secara otomatis.
 - `--setup`: buat `.venv` dan pasang `backend/requirements.txt` jika belum (sekali saja).
 
+### Akun dan penggunaan pertama
+
+1. Pengunjung dapat langsung memilih gedung tanpa akun.
+2. Untuk membuat admin, jalankan salah satu perintah berikut di terminal lokal setelah menyiapkan backend.
+   Masukkan nama pengguna dan kata sandi saat diminta. Setelah akun dibuat, jalankan launcher seperti biasa.
+
+   **Linux / macOS**
+
+   ```bash
+   ./start.sh --create-admin
+   ```
+
+   **Windows PowerShell**
+
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File .\start.ps1 -CreateAdmin
+   ```
+
+3. Pilih **Masuk sebagai admin**, masuk dengan akun admin, lalu buka **Kelola**. Pilih gedung dan foto, atur lot, lalu pilih **Jalankan deteksi**. Gunakan tombol kembali untuk melihat hasil di tampilan pengunjung dengan sesi admin yang sama.
+   Gedung Q memiliki contoh foto dan konfigurasi lot yang bisa langsung dianalisis.
+4. Pengunjung dapat memilih gedung dan menekan **Perbarui ketersediaan** untuk memuat hasil terbaru.
+   Gedung yang belum memiliki hasil ditampilkan dengan status **Belum ada hasil deteksi**.
+
+Akun dan sesi tersimpan di SQLite (`backend/data/accounts.sqlite3`), yang dibuat otomatis.
+Data parkir tetap tersimpan di `backend/data/db.json` dan `backend/data/photos/`.
+
 ### Menghentikan aplikasi
 
-Klik terminal yang bersangkutan lalu tekan **Ctrl + C**. Lakukan di kedua terminal.
+Tekan **Ctrl + C** di terminal launcher.
 
 ---
 
@@ -108,7 +133,7 @@ Klik terminal yang bersangkutan lalu tekan **Ctrl + C**. Lakukan di kedua termin
 
 ```
 yolo-project/
-├── backend/            API FastAPI (main.py) dan requirements.txt
+├── backend/            API FastAPI (main2.py) dan requirements.txt
 │   └── data/           Data gedung, foto, dan lot (dibuat otomatis, tidak masuk git)
 ├── parking_ui/         Aplikasi Flutter (lihat parking_ui/README.md untuk detail kode)
 ├── trial1/             Model YOLO .pt, foto contoh, dan prototipe awal (app.py + index.html)
@@ -118,4 +143,4 @@ yolo-project/
 ```
 
 Untuk mengulang dari data awal, hentikan backend lalu hapus folder `backend/data/`.
-Data awal dibuat lagi saat backend dijalankan berikutnya.
+Semua akun dan sesi juga akan terhapus. Data gedung awal dibuat lagi saat gedung pertama kali diakses.

@@ -26,6 +26,7 @@ WEB_PORT_END=5699
 BUILD=0
 OPEN_BROWSER=1
 SETUP=0
+CREATE_ADMIN=0
 
 bold=$'\033[1m'; red=$'\033[31m'; green=$'\033[32m'; yellow=$'\033[33m'; cyan=$'\033[36m'; reset=$'\033[0m'
 
@@ -42,6 +43,7 @@ Pemakaian: ./start.sh [pilihan]
   -b, --build        Bangun ulang aplikasi web dulu (butuh Flutter).
   -n, --no-browser   Jangan buka browser otomatis.
   -s, --setup        Buat .venv dan pasang backend/requirements.txt (sekali saja).
+      --create-admin Buat akun admin lokal, lalu keluar.
   -h, --help         Tampilkan bantuan ini.
 
 Tekan Ctrl+C untuk menghentikan keduanya.
@@ -53,6 +55,7 @@ for arg in "$@"; do
     -b|--build)      BUILD=1 ;;
     -n|--no-browser) OPEN_BROWSER=0 ;;
     -s|--setup)      SETUP=1 ;;
+    --create-admin)  CREATE_ADMIN=1 ;;
     -h|--help)       usage; exit 0 ;;
     *)               fail "Pilihan tidak dikenal: $arg (lihat --help)" ;;
   esac
@@ -92,6 +95,10 @@ Siapkan dulu (sekali saja, unduhan sekitar 1 GB):
   .venv/bin/python -m pip install -r backend/requirements.txt
 
 Atau cukup jalankan:  ./start.sh --setup"
+fi
+
+if [[ $CREATE_ADMIN -eq 1 ]]; then
+  exec "$PYTHON" "$BACKEND_DIR/auth.py"
 fi
 
 # --- Port -------------------------------------------------------------------
@@ -183,6 +190,9 @@ cleanup() {
 trap 'exit 130' INT TERM
 trap cleanup EXIT
 
+BUILD_ID="$("$PYTHON" -c 'import hashlib, pathlib, sys; print(hashlib.sha256(pathlib.Path(sys.argv[1]).read_bytes()).hexdigest()[:16])' "$WEB_DIR/main.dart.js")"
+export PETRAPARK_WEB_URL="http://localhost:$WEB_PORT/?build=$BUILD_ID"
+
 info "Menjalankan backend di http://127.0.0.1:$BACKEND_PORT ..."
 start_bg "$BACKEND_DIR" "$PYTHON" main2.py
 BACKEND_PID="$LAST_PID"
@@ -214,7 +224,7 @@ info "Menjalankan aplikasi web di http://localhost:$WEB_PORT ..."
 start_bg "$ROOT" "$PYTHON" -m http.server "$WEB_PORT" --bind 127.0.0.1 --directory "$WEB_DIR"
 WEB_PID="$LAST_PID"
 
-URL="http://localhost:$WEB_PORT"
+URL="$PETRAPARK_WEB_URL"
 printf '\n'
 ok "PetraPark siap: $URL"
 ok "Tekan Ctrl+C untuk menghentikan backend dan aplikasi web."

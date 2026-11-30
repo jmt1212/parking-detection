@@ -4,7 +4,9 @@ import 'common.dart';
 import 'pages/home_page.dart';
 import 'theme.dart';
 
-void main() {
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await api.restoreSession();
   startHealthChecks();
   runApp(const ParkingApp());
 }
@@ -14,11 +16,15 @@ class ParkingApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'PetraPark · Deteksi Lot Parkir',
-      debugShowCheckedModeBanner: false,
-      theme: buildTheme(),
-      home: const HomePage(),
+    return ValueListenableBuilder<String?>(
+      valueListenable: api.role,
+      builder: (context, role, _) => MaterialApp(
+        key: ValueKey(role),
+        title: 'PetraPark · Ketersediaan Parkir',
+        debugShowCheckedModeBanner: false,
+        theme: buildTheme(),
+        home: const HomePage(),
+      ),
     );
   }
 }

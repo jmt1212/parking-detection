@@ -25,6 +25,7 @@ class _BuildingListPageState extends State<BuildingListPage> {
   }
 
   Future<void> _load() async {
+    if (!mounted) return;
     setState(() => _error = null);
     try {
       final buildings = await api.buildings();
@@ -108,6 +109,11 @@ class _BuildingListPageState extends State<BuildingListPage> {
     final buildings = _buildings;
     return Scaffold(
       appBar: AppBar(
+        leading: IconButton(
+          tooltip: 'Kembali ke tampilan pengunjung',
+          icon: const Icon(Icons.arrow_back),
+          onPressed: () => Navigator.pop(context),
+        ),
         title: const Text('Kelola gedung'),
         actions: [
           if (MediaQuery.sizeOf(context).width < 600)
@@ -119,6 +125,7 @@ class _BuildingListPageState extends State<BuildingListPage> {
               onPressed: _openModels,
             ),
           IconButton(tooltip: 'Muat ulang', icon: const Icon(Icons.refresh), onPressed: _load),
+          const LogoutButton(),
         ],
       ),
       floatingActionButton: FloatingActionButton.extended(

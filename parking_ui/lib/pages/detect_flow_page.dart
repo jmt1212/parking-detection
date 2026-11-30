@@ -258,12 +258,13 @@ class _DetectFlowPageState extends State<DetectFlowPage> {
     final step = _stage == _Stage.result || _stage == _Stage.empty ? 3 : 2;
     return PetraShell(
       step: step,
+      onBack: _changeBuilding,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           PageHeading(title: title, subtitle: subtitle),
           const SizedBox(height: 20),
-          SelectedBuildingBar(building: b, onChange: _changeBuilding),
+          SelectedBuildingBar(building: b),
           const SizedBox(height: 16),
           switch (_stage) {
             _Stage.pick => _pickView(),
