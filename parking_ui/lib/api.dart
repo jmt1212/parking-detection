@@ -439,9 +439,13 @@ class ApiClient {
     return data.map((e) => Building.fromJson(e)).toList();
   }
 
-  Future<({Building building, Photo? photo})> occupancy(String id) async {
+  /// Ringkasan gedung beserta semua foto kamera (sudut CCTV) yang sudah punya hasil deteksi.
+  Future<({Building building, List<Photo> photos})> occupancy(String id) async {
     final data = await _send(http.get(_uri('/api/buildings/$id/occupancy'), headers: authHeaders));
-    return (building: Building.fromJson(data['building']), photo: data['photo'] == null ? null : Photo.fromJson(data['photo']));
+    return (
+      building: Building.fromJson(data['building']),
+      photos: (data['photos'] as List).map((e) => Photo.fromJson(e)).toList(),
+    );
   }
 
   Future<Building> building(String id) async => Building.fromJson(await _send(http.get(_uri('/api/buildings/$id'), headers: authHeaders)));

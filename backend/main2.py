@@ -218,18 +218,30 @@ def layout_photo(db, building):
     return chosen or (photos[0] if photos else None)
 
 
-def latest_occupancy(db, building_id):
-    photos = (p for p in reversed(db["photos"]) if p["building_id"] == building_id
-              and (p.get("last_result") or {}).get("slots"))
-    return max(photos, key=lambda p: datetime.fromisoformat(p["last_result"]["detected_at"]).timestamp(), default=None)
+def camera_photos(db, building_id):
+    """Semua foto gedung yang sudah punya hasil deteksi. Tiap foto = satu sudut kamera CCTV."""
+    return [p for p in db["photos"] if p["building_id"] == building_id
+            and (p.get("last_result") or {}).get("slots")]
+
+
+def combined_occupancy(photos):
+    """Jumlahkan ringkasan hasil deteksi dari semua kamera dalam satu gedung."""
+    if not photos:
+        return None
+    total = {"total": 0, "empty": 0, "occupied": 0, "anomaly": 0}
+    for photo in photos:
+        for key in total:
+            total[key] += photo["last_result"]["summary"].get(key, 0)
+    return total
 
 
 def building_summary(db, building):
-    latest = latest_occupancy(db, building["id"])
+    cameras = camera_photos(db, building["id"])
     layout = layout_photo(db, building)
     return {
         **building,
-        "occupancy": latest["last_result"]["summary"] if latest else None,
+        "occupancy": combined_occupancy(cameras),
+        "camera_count": len(cameras),
         "layout_photo_id": layout["id"] if layout else None,
         "lot_count": len(layout["slots"]) if layout else 0,
         "photo_count": sum(1 for p in db["photos"] if p["building_id"] == building["id"]),
@@ -567,8 +579,10 @@ def get_occupancy(building_id: str):
     with db_lock:
         db = load_db()
         building = find(db["buildings"], building_id, "Gedung")
-        photo = latest_occupancy(db, building_id)
-        return {"building": building_summary(db, building), "photo": photo_summary(photo) if photo else None}
+        return {
+            "building": building_summary(db, building),
+            "photos": [photo_summary(p) for p in camera_photos(db, building_id)],
+        }
 
 
 @admin.get("/api/buildings/{building_id}")
@@ -677,7 +691,7 @@ def get_photo_image(photo_id: str, role: Optional[str] = Depends(auth.optional_r
     with db_lock:
         db = load_db()
     photo = find(db["photos"], photo_id, "Foto")
-    if role != "admin" and photo != latest_occupancy(db, photo["building_id"]):
+    if role != "admin" and photo not in camera_photos(db, photo["building_id"]):
         raise HTTPException(404, "Foto tidak ditemukan")
     return FileResponse(PHOTO_DIR / photo["filename"], headers={"Cache-Control": "private, no-store"})
 

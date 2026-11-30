@@ -255,8 +255,8 @@ class _LayoutNote extends StatelessWidget {
     final layout = building.layoutPhotoId == null
         ? 'Belum ada foto acuan.'
         : 'Foto acuan berisi ${building.lotCount} lot.';
-    final text = '$layout Buka foto, atur lot, lalu jalankan deteksi. '
-        'Pengunjung akan melihat hasil deteksi terakhir untuk gedung ini.';
+    final text = '$layout Tiap foto dianggap satu sudut kamera CCTV. Buka foto, atur lot, lalu jalankan deteksi. '
+        'Pengunjung akan melihat semua kamera yang sudah dideteksi beserta total lot tersedia.';
     return Container(
       margin: const EdgeInsets.fromLTRB(16, 16, 16, 0),
       padding: const EdgeInsets.all(12),
