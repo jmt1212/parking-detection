@@ -27,8 +27,8 @@ DB_PATH = DATA_DIR / "db.json"
 DEFAULT_SETTINGS = {
     "model_dir": str(REPO_DIR / "trial1"),
     "model": "best_3.pt",
-    "conf": 0.25,
-    "overlap": 0.30,
+    "conf": 0.40,
+    "overlap": 0.45,
 }
 DEFAULT_BUILDINGS = {
     "Gedung T": "Kampus Timur",
@@ -81,7 +81,6 @@ def seed_db():
         })
 
     sample_img = REPO_DIR / "trial1" / "cropgedq.jpg"
-    # Prioritaskan file poligon 4 titik jika ada, jika tidak pakai slots_config.json
     sample_cfg_poly = REPO_DIR / "trial1" / "slots_config-polq.json"
     sample_cfg_box = REPO_DIR / "trial1" / "slots_config.json"
     sample_cfg = sample_cfg_poly if sample_cfg_poly.exists() else sample_cfg_box
@@ -160,7 +159,6 @@ def normalize_slots(slots, width, height):
                 py = round(max(0.0, min(float(pt[1]), float(height))))
                 pts.append([px, py])
         elif raw_bbox and len(raw_bbox) == 4:
-            # Konversi otomatis jika input masih berupa kotak lurus [x1, y1, x2, y2]
             x1, y1, x2, y2 = [float(v) for v in raw_bbox]
             x1, x2 = sorted((max(0.0, min(x1, float(width))), max(0.0, min(x2, float(width)))))
             y1, y2 = sorted((max(0.0, min(y1, float(height))), max(0.0, min(y2, float(height)))))
@@ -186,7 +184,7 @@ def normalize_slots(slots, width, height):
             "id": slot_id,
             "label": label,
             "pts": pts,
-            "bbox": [min(xs), min(ys), max(xs), max(ys)],  # Tetap disertakan agar UI lama tidak crash
+            "bbox": [min(xs), min(ys), max(xs), max(ys)],
         })
     return result
 
@@ -234,8 +232,10 @@ def scale_slots(slots, src_w, src_h, dst_w, dst_h):
 
     warning = None
     if abs(sx - sy) / max(sx, sy) > 0.03:
-        warning = ("Ukuran foto berbeda dengan foto acuan gedung ini, "
-                   "sehingga posisi lot mungkin kurang tepat.")
+        warning = (
+            "Ukuran foto berbeda dengan foto acuan gedung ini, "
+            "sehingga posisi lot mungkin kurang tepat."
+        )
     return scaled, warning
 
 
@@ -280,9 +280,9 @@ def car_in_slot_polygon(car_box, slot):
     x1, y1, x2, y2 = car_box
     cx = int((x1 + x2) / 2)
     sample_points = [
-        (cx, int(y1 + (y2 - y1) * 0.50)),  # Tengah
-        (cx, int(y1 + (y2 - y1) * 0.62)),  # Tengah-bawah
-        (cx, int(y1 + (y2 - y1) * 0.72)),  # Bawah (mendekati aspal)
+        (cx, int(y1 + (y2 - y1) * 0.50)),
+        (cx, int(y1 + (y2 - y1) * 0.62)),
+        (cx, int(y1 + (y2 - y1) * 0.72)),
     ]
 
     if "pts" in slot and slot["pts"] and len(slot["pts"]) >= 3:
@@ -294,14 +294,52 @@ def car_in_slot_polygon(car_box, slot):
     return any(cv2.pointPolygonTest(poly, pt, False) >= 0 for pt in sample_points)
 
 
+def _is_same_car(box_a, box_b, overlap_thresh=0.45):
+    """Cek apakah dua bbox kemungkinan besar merujuk pada kendaraan yang sama."""
+    ax1, ay1, ax2, ay2 = box_a
+    bx1, by1, bx2, by2 = box_b
+
+    aw, ah = max(1.0, ax2 - ax1), max(1.0, ay2 - ay1)
+    bw, bh = max(1.0, bx2 - bx1), max(1.0, by2 - by1)
+
+    ix1, iy1 = max(ax1, bx1), max(ay1, by1)
+    ix2, iy2 = min(ax2, bx2), min(ay2, by2)
+    inter = max(0.0, ix2 - ix1) * max(0.0, iy2 - iy1)
+    if inter > 0.0:
+        union = aw * ah + bw * bh - inter
+        iou = inter / max(1e-6, union)
+        ios = inter / min(aw * ah, bw * bh)
+        if max(iou, ios) >= overlap_thresh:
+            return True
+
+    acx, acy = (ax1 + ax2) / 2.0, (ay1 + ay2) / 2.0
+    bcx, bcy = (bx1 + bx2) / 2.0, (by1 + by2) / 2.0
+    avg_w = (aw + bw) / 2.0
+    avg_h = (ah + bh) / 2.0
+    dx = abs(acx - bcx)
+    dy = abs(acy - bcy)
+    height_ratio = min(ah, bh) / max(ah, bh)
+
+    # Cocok untuk 2 kotak berdampingan pada 1 mobil (seperti di T-17):
+    # jarak horizontal sekitar <= 1.05 * avg_w, beda tinggi kecil, dan sejajar vertikal
+    return (
+        dx <= 1.05 * avg_w
+        and dy <= 0.45 * avg_h
+        and height_ratio >= 0.65
+    )
+
 def run_detection(photo, slots_in, model_path, conf, overlap):
     model = get_model(model_path)
+    conf_val = conf if conf is not None else DEFAULT_SETTINGS["conf"]
+    overlap_val = overlap if overlap is not None else DEFAULT_SETTINGS["overlap"]
+    nms_iou = max(0.25, min(0.70, overlap_val))
+
     started = time.perf_counter()
     with model_lock:
         results = model.predict(
             source=str(PHOTO_DIR / photo["filename"]),
-            conf=conf,
-            iou=0.45,
+            conf=conf_val,
+            iou=nms_iou,
             imgsz=960,
             save=False,
             verbose=False,
@@ -309,15 +347,35 @@ def run_detection(photo, slots_in, model_path, conf, overlap):
     elapsed_ms = round((time.perf_counter() - started) * 1000)
 
     class_names = [str(n) for n in results.names.values()]
-    cars = []
+    raw_cars = []
     for box in results.boxes:
         cls_id = int(box.cls[0].item())
-        label = results.names.get(cls_id, "").lower()
-        if "car" in label or label == "occupied":
-            cars.append({
+        label = results.names.get(cls_id, "").lower().strip()
+        if label == "occupied" or "car" in label:
+            raw_cars.append({
                 "bbox": [round(v, 1) for v in box.xyxy[0].cpu().numpy().tolist()],
                 "conf": round(float(box.conf[0].item()), 3),
             })
+
+    raw_cars.sort(key=lambda c: c["conf"], reverse=True)
+    cars = []
+    for c in raw_cars:
+        if not any(_is_same_car(c["bbox"], kept["bbox"], overlap_val) for kept in cars):
+            cars.append(c)
+
+    print(f"[DEBUG] photo={photo['id']} conf={conf_val} overlap={overlap_val}")
+    print(f"[DEBUG] raw_cars ({len(raw_cars)}): {raw_cars}")
+    print(f"[DEBUG] cars ({len(cars)}): {cars}")
+
+    slots = []
+    counts = {"empty": 0, "occupied": 0, "anomaly": 0}
+    for slot in slots_in:
+        matching = sum(1 for car in cars if car_in_slot_polygon(car["bbox"], slot))
+        status = "empty" if matching == 0 else "occupied" if matching == 1 else "anomaly"
+        if status == "anomaly":
+            print(f"[DEBUG] ANOMALY slot={slot.get('label')} matching={matching}")
+        counts[status] += 1
+        slots.append({**slot, "status": status, "cars": matching})
 
     slots = []
     counts = {"empty": 0, "occupied": 0, "anomaly": 0}
@@ -328,12 +386,13 @@ def run_detection(photo, slots_in, model_path, conf, overlap):
         slots.append({**slot, "status": status, "cars": matching})
 
     warning = None
-    if not any(n.lower() in ("car", "occupied") or "car" in n.lower() for n in class_names):
+    if not any(n.lower().strip() in ("car", "occupied") or "car" in n.lower() for n in class_names):
         warning = f"Model ini tidak punya kelas 'car' atau 'occupied' (kelas: {', '.join(class_names)})"
+
     return {
         "model": Path(model_path).name,
-        "conf": conf,
-        "overlap": overlap,
+        "conf": conf_val,
+        "overlap": overlap_val,
         "class_names": class_names,
         "warning": warning,
         "summary": {"total": len(slots), **counts},
@@ -433,11 +492,7 @@ def get_models(dir: Optional[str] = None):
 
 @app.get("/api/browse")
 def browse(path: Optional[str] = None):
-    """Daftar subfolder dan file .pt, untuk memilih folder model dari UI.
-
-    Jika folder tidak ada, hasil tetap dikembalikan dengan exists=False beserta
-    folder terdekat yang masih ada, agar UI bisa menawarkan cara memperbaikinya.
-    """
+    """Daftar subfolder dan file .pt, untuk memilih folder model dari UI."""
     with db_lock:
         current = Path(path or load_db()["settings"]["model_dir"]).resolve()
     parent = str(current.parent) if current.parent != current else None
@@ -459,9 +514,15 @@ def browse(path: Optional[str] = None):
                 dirs.append(p.name)
         except OSError:
             continue
-    return {"path": str(current), "parent": parent, "dirs": dirs,
-            "models": list_models(current), "exists": True, "nearest": None,
-            "message": None}
+    return {
+        "path": str(current),
+        "parent": parent,
+        "dirs": dirs,
+        "models": list_models(current),
+        "exists": True,
+        "nearest": None,
+        "message": None,
+    }
 
 
 @app.get("/api/buildings")
