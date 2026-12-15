@@ -194,7 +194,7 @@ BUILD_ID="$("$PYTHON" -c 'import hashlib, pathlib, sys; print(hashlib.sha256(pat
 export PETRAPARK_WEB_URL="http://localhost:$WEB_PORT/?build=$BUILD_ID"
 
 info "Menjalankan backend di http://127.0.0.1:$BACKEND_PORT ..."
-start_bg "$BACKEND_DIR" "$PYTHON" main2.py
+start_bg "$BACKEND_DIR" "$PYTHON" main3.py
 BACKEND_PID="$LAST_PID"
 
 # Tunggu backend siap (memuat model YOLO butuh beberapa detik).
